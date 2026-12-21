@@ -48,6 +48,18 @@ log(){
     echo $MARK `date` - $*
 }
 
+# borg exit codes: 0 = success, 1 = warning (e.g. file changed while backed up), >=2 = error
+# usage: borg_check <rc> <message>
+borg_check(){
+    if [ $1 -ge 2 ];
+    then
+        exit_error "ERROR($1) $2"
+    elif [ $1 -eq 1 ];
+    then
+        log "WARNING(1) borg completed with warnings: $2"
+    fi
+}
+
 exit_error(){
     log ERROR ERROR ERROR ERROR ERROR ERROR ERROR ERROR ERROR 
     log $*
@@ -117,19 +129,13 @@ backup() {
 	borg create $SUPPARGS --list --filter=E $EXC --stats --compression lzma ::files-{hostname}-{now} $DIRS
 	rc=$?
 	set +x
-	if [ $rc != 0 ];
-	then
-	    exit_error "ERROR($rc) CREATING BACKUP for DIRS $DIRS"
-	fi
+	borg_check $rc "CREATING BACKUP for DIRS $DIRS"
 	## Pruning
 	set -x
-	borg prune $SUPPARGS -v --keep-daily=7 --keep-weekly=4 --prefix files-{hostname}
+	borg prune $SUPPARGS -v --keep-daily=7 --keep-weekly=4 --glob-archives 'files-{hostname}*'
 	rc=$?
 	set +x
-	if [ $rc != 0 ];
-	then
-	    exit_error "ERROR($rc) PRUNING the Borg Repository for files to backup on $HOSTNAME"
-	fi
+	borg_check $rc "PRUNING the Borg Repository for files to backup on $HOSTNAME"
     fi
 
     size=${#MYSQL_DB[*]} 
@@ -141,19 +147,13 @@ backup() {
                     | borg create $SUPPARGS --list --filter=E --stats --compression lzma  ::mysql-{hostname}-${MYSQL_DB[$i]}-{now} -
  	rc=$?
 	set +x
-	if [ $rc != 0 ];
-	then
-            exit_error ERROR BACKUPIN DB ${MYSQL_DB[$i]}
-	fi
+	borg_check $rc "BACKUPING DB ${MYSQL_DB[$i]}"
 	log Pruning
 	set -x
-	borg prune $SUPPARGS -v --keep-daily=7 --keep-weekly=4 --prefix mysql-{hostname}-${MYSQL_DB[$i]}
+	borg prune $SUPPARGS -v --keep-daily=7 --keep-weekly=4 --glob-archives "mysql-{hostname}-${MYSQL_DB[$i]}*"
 	rc=$?
 	set +x
-	if [ $rc != 0 ];
-	then
-            exit_error ERROR PRUNING the Borg Repository for mysql db ${MYSQL_DB[$i]} 
-	fi
+	borg_check $rc "PRUNING the Borg Repository for mysql db ${MYSQL_DB[$i]}"
     done
     
     # Info
