@@ -4,7 +4,7 @@ USAGE=<<EOF
 
 Daily backup script using borg (files and DB) to a remotely accessible repository (ssh). 
 If verbose is not set (see below), it will be silent, creating a log file in
-BBKP_BASE/log, and optionally sends it to \$EMAIL. If verbose, uses
+BBKP_BASE/log, and optionally sends it to \$EMAIL if an error occurred. If verbose, uses
 STDOUT and show progress in the borg commands
 
 Commands: 
@@ -56,7 +56,7 @@ exit_error(){
 }	
 
 myexit() {
-    if [ -z "$VERBOSE" -a -n "$EMAIL"  ];
+    if [ -z "$VERBOSE" -a -n "$EMAIL" -a $1 -ne 0  ];
     then
 	log Sending log report to $EMAIL
         /usr/sbin/sendmail -t < $LOG
@@ -114,12 +114,12 @@ backup() {
 	    then EXC="--exclude-from $EXCLUDES"
 	fi
 	set -x
-	borg create $SUPPARGS $EXC --stats --compression lzma ::files-{hostname}-{now} $DIRS
+	borg create $SUPPARGS --list --filter=E $EXC --stats --compression lzma ::files-{hostname}-{now} $DIRS
 	rc=$?
 	set +x
 	if [ $rc != 0 ];
 	then
-            exit_error ERROR CREATING BACKUP for DIRS $DIRS
+	    exit_error "ERROR($rc) CREATING BACKUP for DIRS $DIRS"
 	fi
 	## Pruning
 	set -x
@@ -128,7 +128,7 @@ backup() {
 	set +x
 	if [ $rc != 0 ];
 	then
-            exit_error ERROR PRUNING the Borg Repository for files to backup on $HOSTNAME
+	    exit_error "ERROR($rc) PRUNING the Borg Repository for files to backup on $HOSTNAME"
 	fi
     fi
 
@@ -138,7 +138,7 @@ backup() {
 	log "Backuping mysql db ${MYSQL_DB[$i]}"
 	set -x
 	mysqldump --add-drop-table -h localhost --user=${MYSQL_DB_USER[$i]} --password=${MYSQL_DB_PASSWORD[$i]} ${MYSQL_DB[$i]} \
-                    | borg create $SUPPARGS --stats --compression lzma  ::mysql-{hostname}-${MYSQL_DB[$i]}-{now} -
+                    | borg create $SUPPARGS --list --filter=E --stats --compression lzma  ::mysql-{hostname}-${MYSQL_DB[$i]}-{now} -
  	rc=$?
 	set +x
 	if [ $rc != 0 ];
